@@ -363,7 +363,7 @@ health. It is not a distributed quota or identity control.
 | Catalog queries, fingerprints, and feedback | Operator-configured Postgres | Optional persistent catalog and feedback storage | Operator explicitly selects the Postgres profile | Controlled by the database operator. The app has no automatic retention policy. | Operator manages database access, retention, backups and deletion. |
 | Query and bounded catalog shortlist | Google Gemini API | Optional grounded ranking | Operator selects Gemini and provides credentials. Shopper search requests the configured provider. | Governed by the provider configuration and terms. The app stores no remote prompt transcript. | Select the local provider to stop sending requests. Any retained copies are managed through the provider. |
 | Query and bounded catalog shortlist | Configured loopback Ollama | Optional local ranking or Gemini fallback | Operator explicitly enables Ollama as provider or fallback | Controlled by the local runner. The API stores no prompt transcript. | Disable Ollama in API configuration and manage any runner logs separately. |
-| Catalog artwork URL and ordinary HTTP request metadata | Asset host if the catalog supplies an external URL | Render product artwork | Browser displays a product | Controlled by the asset host and browser cache | Use local artwork. The catalog also contains bundled assets. |
+| Catalog artwork URL and ordinary HTTP request metadata | ShopSense frontend for synthetic seed artwork, or an asset host for a separately configured external URL | Render product artwork | Browser displays a product | Browser cache and the asset host's policy for external URLs | Synthetic seed artwork is bundled. The shopper substitutes bundled artwork for legacy Unsplash URLs on the original seed products. |
 | Request and trace IDs, route templates, and status | API process logs | Local diagnostics | API handles a request | Controlled by the operator's log sink | Rotate or delete logs at the sink. Raw queries, bodies, and credentials are excluded. |
 
 ## 9. Design, accessibility, and platform adapters
@@ -498,7 +498,7 @@ The catalog contains **308 products**: eight preserved originals plus 30 synthet
 families: dresses, shirts, pants, shoes, headphones, earbuds, bottles, mugs, sunglasses, and backpacks.
 Synthetic apparel covers women, men, and kids. Examples are labeled ShopSense Sample; an AirPods query
 maps to the earbuds type and does not establish genuine Apple inventory. Fifty original local SVG
-illustrations are reused across the 300 additions. The original remote image records remain unchanged.
+illustrations are reused across the 300 additions. The eight original seed products now also reference bundled illustrations. Existing databases keep their saved records, and the shopper substitutes bundled artwork at render time.
 
 ```mermaid
 flowchart LR
@@ -709,7 +709,7 @@ new placement database table, merchant inventory feed, or schema/RLS migration i
 
 The three local Pexels photographs and their provenance cover matching black shirts, women's black
 dresses, and black headphones. They are clearly labeled style references. The remaining merchandise
-is illustrative artwork or preserved original remote imagery. A production catalog needs licensed
+is bundled illustrative artwork. A production catalog needs licensed
 merchant SKU assets and controlled image import/storage; current photos do not establish stock or
 a retailer partnership.
 
