@@ -1,6 +1,4 @@
 import { fileURLToPath } from 'node:url';
-import { existsSync } from 'node:fs';
-import { loadEnvFile } from 'node:process';
 import { writeLog } from './observability/logging.mjs';
 import { createApiServer } from './server.mjs';
 import { loadSampleCatalog } from './catalog/sample-catalog.mjs';
@@ -8,11 +6,6 @@ import {
   readStorageProfile,
   openPostgresRepository,
 } from './catalog/storage-profile.mjs';
-
-const localEnvironmentPath = fileURLToPath(
-  new URL('../.env.local', import.meta.url),
-);
-if (existsSync(localEnvironmentPath)) loadEnvFile(localEnvironmentPath);
 
 const databasePath =
   process.env.SHOPSENSE_DB_PATH ??
