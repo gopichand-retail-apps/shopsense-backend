@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleApiRequest } from './request-handler.mjs';
+import { readAllowedHosts } from './allowed-hosts.mjs';
 import { loadModel } from '../server.mjs';
 
 test('converts an unexpected stream failure to a safe response without exposing details', async () => {
   const model = loadModel();
   const response = createResponse();
   const request = {
+    headersDistinct: { host: ['localhost'] },
     headers: {
       origin: model.app.allowedOrigin,
       'x-request-id': 'test-request-42',
@@ -29,6 +31,7 @@ test('converts an unexpected stream failure to a safe response without exposing 
     model,
     repository: {},
     recommendations: {},
+    allowedHosts: readAllowedHosts(),
     allowedOrigins: [model.app.allowedOrigin],
     rateLimit: () => ({ allowed: true, retryAfterSeconds: 1 }),
   });

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { createCatalogRepository } from './catalog.repository.mjs';
 import { handleApiRequest } from './http/request-handler.mjs';
+import { readAllowedHosts } from './http/allowed-hosts.mjs';
 import { createRecommendationService } from './recommendation.service.mjs';
 import { createRateLimiter } from './services/rate-limiter.mjs';
 import { parseShopSenseModel } from './types/model.schema.mjs';
@@ -47,6 +48,7 @@ export function createApiServer({
   repository: repositoryOverride,
   ...offerOptions
 } = {}) {
+  const allowedHosts = readAllowedHosts();
   const model = parseShopSenseModel(modelEnvelope);
   const allowedOrigins = allowedOriginsSchema.parse(
     originOverride ?? resolveAllowedOrigins(model),
@@ -72,21 +74,20 @@ export function createApiServer({
     recommendationProvider,
     ...offerOptions,
   });
-  const { repository } = services;
+  const context = {
+    model,
+    ...services,
+    allowedHosts,
+    allowedOrigins,
+    rateLimit,
+  };
   const server = createServer((request, response) => {
-    void handleApiRequest({
-      request,
-      response,
-      model,
-      ...services,
-      allowedOrigins,
-      rateLimit,
-    });
+    void handleApiRequest({ ...context, request, response });
   });
 
   return {
     server,
-    close: () => closeApiServer(server, repository),
+    close: () => closeApiServer(server, services.repository),
   };
 }
 

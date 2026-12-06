@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import test from 'node:test';
 import {
   createApiServer,
@@ -46,6 +47,110 @@ async function startTestServer(t, options = {}) {
   t.after(() => api.close());
   return `http://127.0.0.1:${api.server.address().port}`;
 }
+
+function requestWithHost(baseUrl, path, host, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      `${baseUrl}${path}`,
+      { method, setHost: false, headers: { host } },
+      (response) => {
+        response.setEncoding('utf8');
+        let body = '';
+        response.on('data', (chunk) => {
+          body += chunk;
+        });
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            body,
+          }),
+        );
+        response.on('error', reject);
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('checks Host before health, catalog, search body handling and staff feed status', async (t) => {
+  const baseUrl = await startTestServer(t);
+  for (const [path, method] of [
+    ['/api/v1/health', 'GET'],
+    ['/api/v1/catalog', 'GET'],
+    ['/api/v2/catalog', 'GET'],
+    ['/api/v2/search', 'POST'],
+    ['/api/v2/feed-status', 'GET'],
+  ]) {
+    const denied = await requestWithHost(baseUrl, path, 'evil.example', method);
+    assert.equal(denied.status, 421, path);
+    assert.equal(denied.headers['cache-control'], 'no-store');
+    assert.deepEqual(JSON.parse(denied.body), { code: 'HOST_NOT_ALLOWED' });
+  }
+});
+
+test('allows literal loopback and explicit configured Hosts with optional ports', async (t) => {
+  const previous = process.env.SHOPSENSE_ALLOWED_HOSTS;
+  process.env.SHOPSENSE_ALLOWED_HOSTS =
+    ' ShopSense.test, api.localhost, [2001:db8::1] ';
+  t.after(() => {
+    if (previous === undefined) delete process.env.SHOPSENSE_ALLOWED_HOSTS;
+    else process.env.SHOPSENSE_ALLOWED_HOSTS = previous;
+  });
+  const baseUrl = await startTestServer(t);
+  for (const host of [
+    '127.0.0.1',
+    'LOCALHOST:12345',
+    '[::1]:80',
+    'shopsense.test:4200',
+    'api.localhost',
+    '[2001:db8::1]',
+  ]) {
+    assert.equal(
+      (await requestWithHost(baseUrl, '/api/v1/health', host)).status,
+      200,
+      host,
+    );
+  }
+  for (const host of [
+    'localhost.example',
+    '127.1',
+    'localhost:port',
+    'localhost:65536',
+    'localhost/path',
+    '',
+  ]) {
+    assert.equal(
+      (await requestWithHost(baseUrl, '/api/v1/health', host)).status,
+      421,
+      JSON.stringify(host),
+    );
+  }
+});
+
+test('refuses to create a server with a malformed allowed Hosts setting', (t) => {
+  const previous = process.env.SHOPSENSE_ALLOWED_HOSTS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SHOPSENSE_ALLOWED_HOSTS;
+    else process.env.SHOPSENSE_ALLOWED_HOSTS = previous;
+  });
+  for (const entry of [
+    '*',
+    'localhost,*',
+    'https://shopsense.test',
+    'shopsense.test:443',
+    'a,,b',
+    '-bad.test',
+    '[not-ip]',
+  ]) {
+    process.env.SHOPSENSE_ALLOWED_HOSTS = entry;
+    assert.throws(
+      () => createApiServer({ databasePath: ':memory:' }),
+      /SHOPSENSE_ALLOWED_HOSTS/,
+    );
+  }
+});
 
 test('health reports service and SQLite readiness', async (t) => {
   const baseUrl = await startTestServer(t);

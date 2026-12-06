@@ -1,5 +1,6 @@
 import { mapApiError } from './errors.mjs';
-import { sendOutcome } from './json.mjs';
+import { sendJson, sendOutcome } from './json.mjs';
+import { isAllowedHost } from './allowed-hosts.mjs';
 import {
   resolveRequestId,
   resolveTraceId,
@@ -11,6 +12,10 @@ import { routeApiRequest } from './api-router.mjs';
 import { APP_VERSION } from '../app-version.mjs';
 
 export async function handleApiRequest(context) {
+  if (!isAllowedHost(context.request, context.allowedHosts)) {
+    context.response.setHeader('Cache-Control', 'no-store');
+    return sendJson(context.response, 421, { code: 'HOST_NOT_ALLOWED' });
+  }
   const startedAt = performance.now();
   const requestId = resolveRequestId(context.request.headers['x-request-id']);
   const traceId = resolveTraceId(context.request.headers.traceparent);

@@ -26,6 +26,8 @@ The ShopSense API owns catalog reads, deterministic catalog-grounded recommendat
 
 `node src/main.mjs` reads only the process environment. The workspace launcher calls this entrypoint directly, so an unconfigured process uses SQLite and the deterministic local provider. `npm.cmd start` and `npm.cmd run dev` explicitly load the ignored backend `.env.local` if it exists. Process environment variables take precedence. Keep provider keys on the API side.
 
+The API accepts `Host` values for `127.0.0.1`, `localhost`, and `[::1]` on any port. `SHOPSENSE_ALLOWED_HOSTS` can add exact, comma-separated hostnames without schemes, paths, ports, or wildcards. Invalid settings fail at startup. Other requests receive `421 HOST_NOT_ALLOWED` before routing. Keep the API on loopback while staff sign-in and authorization are pending.
+
 ### Optional Gemini or local Ollama search
 
 Copy `.env.example` to the ignored `.env.local`, then set `GEMINI_API_KEY` locally. Keep
