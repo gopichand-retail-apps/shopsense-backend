@@ -247,7 +247,7 @@ behavior.
 
 | Use case                          | Actor and preconditions                                                             | State/data changes                                                                                                     | Failure and recovery                                                                                       |
 | --------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Open discovery                    | Shopper; Next.js UI and strict model are reachable.                                 | Reads theme/saved IDs from this browser; requests health and catalog.                                                  | Invalid model shows `CONTENT_MODEL_UNAVAILABLE`; API errors show safe retryable catalog state.             |
+| Open discovery                    | Shopper; Next.js UI is reachable.                                                  | Reads theme/saved IDs from this browser and requests health and catalog.                                                | Model fetch failure uses bundled frontend copy with Retry. API errors show the separate retryable catalog state. |
 | Submit product need               | Shopper; trimmed query is 3–240 characters and body is within the model byte limit. | API ranks current catalog and stores a keyed fingerprint plus minimal query metadata; raw text is not stored.          | Validation/rate/API errors use safe model copy; query remains available for another submit.                |
 | Infer catalog intent              | API internal step; validated query and category aliases exist.                      | No separate write; stop words are removed and category ID is inferred or remains `null`.                               | Unknown intent searches all catalog products rather than fabricating a category.                           |
 | Retrieve catalog items            | API internal step; optional category must be in the model.                          | Reads products and their stored attributes from SQLite.                                                                | Invalid categories return `INVALID_CATEGORY`; UI can clear the filter or retry.                            |
@@ -322,10 +322,13 @@ Current release limitation: **Shopper/catalog-editor identity and authorization 
 
 ### Authorization and API Ownership Matrix
 
-The local API has no authenticated principals, shopper accounts, roles, or
-catalog-editor capability. The allowlisted `Origin` check is a browser boundary,
-not authentication or authorization. Loopback binding is the current exposure
-limit.
+The API binds to loopback. Before routing, rate limiting, or reading an HTTP body,
+it validates the `Host` header against `127.0.0.1`, `localhost`, `[::1]`, and the
+exact hostnames in `SHOPSENSE_ALLOWED_HOSTS`. The list is validated at startup and
+rejects wildcards. Missing, malformed, duplicate, and unlisted hosts receive 421
+with `HOST_NOT_ALLOWED` and `Cache-Control: no-store`. CORS still checks the origin
+separately. Shopper and staff routes lack authenticated principals. Staff sign-in
+and authorization remain an owner decision before any remote exposure.
 
 | Route            | Current actor and authorization                                                             | Reads/writes                                                                                    | Expected failures and recovery                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -354,7 +357,15 @@ health. It is not a distributed quota or identity control.
 | Live mode                  | `NEXT_PUBLIC_IS_MOCK=false` selects `SHOPSENSE_REAL_API_URL`. E2E uses the isolated local API as the selected endpoint; this does not prove a production/third-party integration.           |
 | Telemetry                  | API emits JSON request/startup events with request/trace IDs, route template, method, status, duration, outcome, and safe error code. It omits request bodies and raw queries.              |
 
-Keep private credentials out of public models, browser bundles, logs, URLs, and source archives. The existing remote Unsplash image dependency remains; Gemini is server-only and requested automatically by the shopper form when configured; explicit fallback attribution remains. Keep logs limited to the source-defined request/trace and safe aggregate fields. Backups, retention, deletion, and real-user ownership need explicit product/operations decisions before external exposure.
+| Data | Destination | Purpose | Trigger or consent | Retention | Deletion or control |
+| --- | --- | --- | --- | --- | --- |
+| Query, catalog rows, and recommendation evidence | Loopback API and local memory | Catalog matching and deterministic ranking | Shopper submits search with the default local provider | Raw query lives in request memory. SQLite retains a keyed query fingerprint and minimal metadata. | Operator controls the SQLite file. Per-shopper deletion is pending identity and retention decisions. |
+| Catalog queries, fingerprints, and feedback | Operator-configured Postgres | Optional persistent catalog and feedback storage | Operator explicitly selects the Postgres profile | Controlled by the database operator. The app has no automatic retention policy. | Operator manages database access, retention, backups and deletion. |
+| Query and bounded catalog shortlist | Google Gemini API | Optional grounded ranking | Operator selects Gemini and provides credentials. Shopper search requests the configured provider. | Governed by the provider configuration and terms. The app stores no remote prompt transcript. | Select the local provider to stop sending requests. Any retained copies are managed through the provider. |
+| Query and bounded catalog shortlist (12) | Loopback OmniRoute, then whichever model it is configured to use | Optional routed ranking | Operator sets `SHOPSENSE_AI_PROVIDER=omniroute`. The default model is local Ollama. | OmniRoute keeps its own request logs; a remote model adds that provider's terms. | Select another provider; manage logs in OmniRoute. |
+| Query and bounded catalog shortlist | Configured loopback Ollama | Optional local ranking or Gemini fallback | Operator explicitly enables Ollama as provider or fallback | Controlled by the local runner. The API stores no prompt transcript. | Disable Ollama in API configuration and manage any runner logs separately. |
+| Catalog artwork URL and ordinary HTTP request metadata | ShopSense frontend for synthetic seed artwork, or an asset host for a separately configured external URL | Render product artwork | Browser displays a product | Browser cache and the asset host's policy for external URLs | Synthetic seed artwork is bundled. The shopper substitutes bundled artwork for legacy Unsplash URLs on the original seed products. |
+| Request and trace IDs, route templates, and status | API process logs | Local diagnostics | API handles a request | Controlled by the operator's log sink | Rotate or delete logs at the sink. Raw queries, bodies, and credentials are excluded. |
 
 ## 9. Design, accessibility, and platform adapters
 
@@ -376,7 +387,7 @@ Configured npm scripts, from this repository with Node **24.15.0**; use `npm.cmd
 
 Install with `npm.cmd ci` and retain [package-lock.json](../package-lock.json). Registry access is required for a clean dependency installation. These commands describe the configured checks; execution results are listed in section 13.
 
-The API remains loopback-only. Direct-start storage is `data/shopsense.sqlite` relative to this repository. The backend-owned `data/shopsense-ai-model.json` is the seed/content input. The entrypoint loads ignored `.env.local`; explicit process environment variables take precedence.
+The API remains loopback-only. Direct-start storage is `data/shopsense.sqlite` relative to this repository. The backend-owned `data/shopsense-ai-model.json` is the seed/content input. `node src/main.mjs` uses the process environment. The npm start/dev scripts explicitly opt in to `.env.local`, with process variables taking precedence.
 
 CI configuration is listed in section 3. Run the configured checks before merging or releasing. Deployment requires separate verification of the selected hosting environment.
 
@@ -488,7 +499,7 @@ The catalog contains **308 products**: eight preserved originals plus 30 synthet
 families: dresses, shirts, pants, shoes, headphones, earbuds, bottles, mugs, sunglasses, and backpacks.
 Synthetic apparel covers women, men, and kids. Examples are labeled ShopSense Sample; an AirPods query
 maps to the earbuds type and does not establish genuine Apple inventory. Fifty original local SVG
-illustrations are reused across the 300 additions. The original remote image records remain unchanged.
+illustrations are reused across the 300 additions. The eight original seed products now also reference bundled illustrations. Existing databases keep their saved records, and the shopper substitutes bundled artwork at render time.
 
 ```mermaid
 flowchart LR
@@ -576,7 +587,7 @@ with 5GB egress and inactivity pausing. Capacity and production availability are
 
 ### Provider configuration and limits
 
-Only the backend reads ignored `.env.local`; process variables take precedence. Never put keys in
+The backend npm scripts for owner-configured profiles opt in to `.env.local`; process variables take precedence. Never put keys in
 `NEXT_PUBLIC_*`, the public UI model, source control, URLs, or logs. The shopper's AI option starts off.
 Only opted-in searches call the configured model, using a bounded query and catalog shortlist. Unknown
 IDs, duplicate products, invalid evidence, price violations, oversized/truncated output, and provider
@@ -699,7 +710,7 @@ new placement database table, merchant inventory feed, or schema/RLS migration i
 
 The three local Pexels photographs and their provenance cover matching black shirts, women's black
 dresses, and black headphones. They are clearly labeled style references. The remaining merchandise
-is illustrative artwork or preserved original remote imagery. A production catalog needs licensed
+is bundled illustrative artwork. A production catalog needs licensed
 merchant SKU assets and controlled image import/storage; current photos do not establish stock or
 a retailer partnership.
 
@@ -811,3 +822,7 @@ route template, status and safe error code; v2 paths are known templates.
 The feed is synthetic and local. CommerceHub offers and StockSync snapshots are not integrated (SS-04 and later).
 PostgreSQL has no projection. Virtual store placement is unchanged and still labeled virtual. The freshness limit
 is global, not per store. Cursor pagination from the Stage A design was not adopted; v2 keeps offset paging.
+
+## Provider shortlist
+
+Validation used the whole retrieval pool even when a provider received only twelve products. Each attempt now uses one ordered candidate set for generation and validation, including fallback.

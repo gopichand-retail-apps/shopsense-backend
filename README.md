@@ -14,7 +14,7 @@ Use Node **24.15.0**, npm, and the committed package-lock.json. From the full Re
 
 Health: http://127.0.0.1:5802/api/v1/health. Direct startup stores data under `data/shopsense.sqlite`; the workspace launcher can select a separate app-owned path. The [API contract](openapi.yaml) and [canonical architecture](docs/architecture.md) describe the existing routes and trust boundaries. The architecture guide is inside this repository.
 
-The API reads its deployment-owned seed/content snapshot from `data/shopsense-ai-model.json`. It starts and tests without a sibling checkout. After intentional frontend content changes, run `node scripts/sync-content-model.mjs` with both repos present; `--check` detects drift. Review and commit the snapshot with the API. The entrypoint loads the ignored backend `.env.local`; process environment variables take precedence. Never put provider keys in the frontend or public model.
+The API reads its deployment-owned seed/content snapshot from `data/shopsense-ai-model.json`. It starts and tests without a sibling checkout. After intentional frontend content changes that affect shared content or catalog data, run `node scripts/sync-content-model.mjs` with both repos present. Use `--check` to detect drift and review any snapshot changes before committing them.
 
 Known release gaps: Shopper/catalog-editor identity and authorization are not established. Most merchandise artwork remains illustrative. Comparison keyboard focus is verified in the frontend; full accessibility remains unmeasured. Formatting and generated-type ordering were corrected on November 13, 2026. IT image smoke failed; do not label all checks passing.
 
@@ -22,11 +22,24 @@ The ShopSense API owns catalog reads, deterministic catalog-grounded recommendat
 
 ## Run Locally
 
+### Configuration
+
+`node src/main.mjs` reads only the process environment. The workspace launcher calls this entrypoint directly, so an unconfigured process uses SQLite and the deterministic local provider. `npm.cmd start` and `npm.cmd run dev` explicitly load the ignored backend `.env.local` if it exists. Process environment variables take precedence. Keep provider keys on the API side.
+
+The API accepts `Host` values for `127.0.0.1`, `localhost`, and `[::1]` on any port. `SHOPSENSE_ALLOWED_HOSTS` can add exact, comma-separated hostnames without schemes, paths, ports, or wildcards. Invalid settings fail at startup. Other requests receive `421 HOST_NOT_ALLOWED` before routing. Keep the API on loopback while staff sign-in and authorization are pending.
+
+### Free local search through OmniRoute
+
+Start Ollama and `omniroute serve`, connect the local Ollama provider in OmniRoute, then run
+`npm.cmd run start:omniroute`. This launcher ignores `.env.local`, uses SQLite and needs no Google key.
+The default model is `ollama-local/qwen2.5:3b` (`ollama pull qwen2.5:3b`). Set `OMNIROUTE_MODEL` to use
+another OmniRoute model or combo; if it points to a remote provider, search text leaves this machine and
+that provider's price and terms apply. Answers that fail grounding fall back to catalog results.
+
 ### Optional Gemini or local Ollama search
 
 Copy `.env.example` to the ignored `.env.local`, then set `GEMINI_API_KEY` locally. Keep
-`SHOPSENSE_AI_PROVIDER=gemini` and select a model available to the project. `npm.cmd start`, `npm.cmd run dev`,
-and the workspace launcher load the private file; process environment variables take precedence.
+`SHOPSENSE_AI_PROVIDER=gemini` and select a model available to the project.
 The key never belongs in the frontend, a `NEXT_PUBLIC_*` variable, or the public model.
 
 `POST /api/v1/search` accepts optional `useAi: true`; omitted/false retains catalog-only API compatibility. The shopper UI always sends true. Optional strict audience/color/maximum-price facets intersect with parsed query constraints.

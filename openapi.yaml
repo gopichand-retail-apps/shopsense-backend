@@ -522,7 +522,7 @@ components:
           required: [available, provider]
           properties:
             available: { type: boolean }
-            provider: { type: string, enum: [local, gemini, ollama] }
+            provider: { type: string, enum: [local, gemini, ollama, omniroute] }
     Product:
       description: Version 1 product. Version 2 adds offer and availability in OfferProduct.
       allOf:
@@ -659,7 +659,7 @@ components:
           required: [status, provider]
           properties:
             status: { type: string, enum: [catalog, assisted, unavailable] }
-            provider: { type: string, enum: [local, gemini, ollama] }
+            provider: { type: string, enum: [local, gemini, ollama, omniroute] }
             reason:
               type: string
               enum:

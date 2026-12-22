@@ -2,8 +2,9 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { writeLog } from '../observability/logging.mjs';
 import { aiCapabilities } from './configuration.mjs';
 import { createGeminiProvider, ProviderError } from './gemini-provider.mjs';
-import { groundSelection } from './grounding.mjs';
+import { groundSelection, providerCandidates } from './grounding.mjs';
 import { createOllamaProvider } from './ollama-provider.mjs';
+import { createOmniRouteProvider } from './omniroute-provider.mjs';
 
 export function createAiRecommendations({
   repository,
@@ -21,11 +22,7 @@ export function createAiRecommendations({
     providers: [
       {
         name: configuration.provider,
-        client:
-          provider ??
-          (configuration.provider === 'ollama'
-            ? createOllamaProvider({ configuration })
-            : createGeminiProvider({ configuration })),
+        client: provider ?? createPrimaryProvider(configuration),
       },
     ],
     capabilities: aiCapabilities(configuration),
@@ -47,6 +44,14 @@ export function createAiRecommendations({
     recommend: (query, options) => recommend(context, query, options),
     capabilities: context.capabilities,
   };
+}
+
+function createPrimaryProvider(configuration) {
+  if (configuration.provider === 'ollama')
+    return createOllamaProvider({ configuration });
+  if (configuration.provider === 'omniroute')
+    return createOmniRouteProvider({ configuration });
+  return createGeminiProvider({ configuration });
 }
 
 async function recommend(
@@ -113,7 +118,10 @@ async function completeSearch(
 
 async function selectGrounded(context, query, { provider, retrieved }) {
   const { repository, model } = context;
-  const products = retrieved.ranked.map((item) => item.product);
+  const products = providerCandidates(
+    provider.name,
+    retrieved.ranked.map((item) => item.product),
+  );
   const selection = await provider.client.select({
     query,
     products,
