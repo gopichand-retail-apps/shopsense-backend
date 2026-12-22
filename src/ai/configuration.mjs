@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const configurationSchema = z.object({
-  provider: z.enum(['local', 'gemini', 'ollama']).default('local'),
+  provider: z.enum(['local', 'gemini', 'ollama', 'omniroute']).default('local'),
   fallbackProvider: z.enum(['none', 'ollama']).default('none'),
   apiKey: z.string().trim().default(''),
   model: z
@@ -26,6 +26,22 @@ const configurationSchema = z.object({
     .min(100)
     .max(120_000)
     .default(30_000),
+  omniRouteBaseUrl: z
+    .string()
+    .url()
+    .default('http://127.0.0.1:20128')
+    .refine(isLoopback),
+  omniRouteModel: z
+    .string()
+    .regex(/^[a-zA-Z0-9._:/-]+$/)
+    .default('ollama-local/qwen2.5:3b'),
+  omniRouteApiKey: z.string().trim().default(''),
+  omniRouteTimeoutMs: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(120_000)
+    .default(90_000),
 });
 
 export function readAiConfiguration(environment = process.env) {
@@ -40,12 +56,17 @@ export function readAiConfiguration(environment = process.env) {
     ollamaModel: environment.OLLAMA_MODEL,
     ollamaBaseUrl: environment.OLLAMA_BASE_URL,
     ollamaTimeoutMs: environment.OLLAMA_TIMEOUT_MS,
+    omniRouteBaseUrl: environment.OMNIROUTE_BASE_URL,
+    omniRouteModel: environment.OMNIROUTE_MODEL,
+    omniRouteApiKey: environment.OMNIROUTE_API_KEY,
+    omniRouteTimeoutMs: environment.OMNIROUTE_TIMEOUT_MS,
   });
 }
 
 export function aiCapabilities(configuration) {
   const available =
     configuration.provider === 'ollama' ||
+    configuration.provider === 'omniroute' ||
     (configuration.provider === 'gemini' && Boolean(configuration.apiKey));
   return { available, provider: available ? configuration.provider : 'local' };
 }

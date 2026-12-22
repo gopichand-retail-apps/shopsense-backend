@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local --watch src/main.mjs",
     "start": "node --env-file-if-exists=.env.local src/main.mjs",
+    "start:omniroute": "node scripts/start-omniroute.mjs",
     "test": "node --test",
     "test:cov": "c8 --all --include=\"src/**/*.mjs\" --exclude=\"src/**/*.test.mjs\" --exclude=\"src/main.mjs\" --check-coverage --lines 90 --branches 90 --functions 90 --statements 90 --reporter=text npm test",
     "check": "node --check src/main.mjs && node --check src/server.mjs",

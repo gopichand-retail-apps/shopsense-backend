@@ -28,6 +28,14 @@ The ShopSense API owns catalog reads, deterministic catalog-grounded recommendat
 
 The API accepts `Host` values for `127.0.0.1`, `localhost`, and `[::1]` on any port. `SHOPSENSE_ALLOWED_HOSTS` can add exact, comma-separated hostnames without schemes, paths, ports, or wildcards. Invalid settings fail at startup. Other requests receive `421 HOST_NOT_ALLOWED` before routing. Keep the API on loopback while staff sign-in and authorization are pending.
 
+### Free local search through OmniRoute
+
+Start Ollama and `omniroute serve`, connect the local Ollama provider in OmniRoute, then run
+`npm.cmd run start:omniroute`. This launcher ignores `.env.local`, uses SQLite and needs no Google key.
+The default model is `ollama-local/qwen2.5:3b` (`ollama pull qwen2.5:3b`). Set `OMNIROUTE_MODEL` to use
+another OmniRoute model or combo; if it points to a remote provider, search text leaves this machine and
+that provider's price and terms apply. Answers that fail grounding fall back to catalog results.
+
 ### Optional Gemini or local Ollama search
 
 Copy `.env.example` to the ignored `.env.local`, then set `GEMINI_API_KEY` locally. Keep

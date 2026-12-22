@@ -139,6 +139,7 @@
     "sampleCatalogNotice": "Virtual store with illustrative merchandise. Real merchant inventory and checkout are not connected.",
     "geminiProviderLabel": "Selected with Google Gemini",
     "ollamaProviderLabel": "Selected with local Ollama",
+    "omnirouteProviderLabel": "Selected through OmniRoute",
     "aiSearchLabel": "Use AI to understand my request",
     "aiSearchDisclosure": "Selecting Find products sends your request and matching product details to our AI provider. Google may use free-tier content to improve its products. Keep personal information out of your search. Prices and product details come from this store's catalog.",
     "aiSearchUnavailable": "AI search is currently unavailable. Catalog search, comparisons, and saved lists still work.",

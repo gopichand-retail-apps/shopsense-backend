@@ -4,13 +4,14 @@ import {
   readBoundedJson,
   selectionSchema,
 } from './gemini-provider.mjs';
+import { providerCandidates } from './grounding.mjs';
 
 export function createOllamaProvider({ configuration, fetchImpl = fetch }) {
   return {
     async select(context) {
       const request = buildRequest({
         ...context,
-        products: context.products.slice(0, 12),
+        products: providerCandidates('ollama', context.products),
       });
       try {
         const response = await fetchImpl(

@@ -362,6 +362,7 @@ health. It is not a distributed quota or identity control.
 | Query, catalog rows, and recommendation evidence | Loopback API and local memory | Catalog matching and deterministic ranking | Shopper submits search with the default local provider | Raw query lives in request memory. SQLite retains a keyed query fingerprint and minimal metadata. | Operator controls the SQLite file. Per-shopper deletion is pending identity and retention decisions. |
 | Catalog queries, fingerprints, and feedback | Operator-configured Postgres | Optional persistent catalog and feedback storage | Operator explicitly selects the Postgres profile | Controlled by the database operator. The app has no automatic retention policy. | Operator manages database access, retention, backups and deletion. |
 | Query and bounded catalog shortlist | Google Gemini API | Optional grounded ranking | Operator selects Gemini and provides credentials. Shopper search requests the configured provider. | Governed by the provider configuration and terms. The app stores no remote prompt transcript. | Select the local provider to stop sending requests. Any retained copies are managed through the provider. |
+| Query and bounded catalog shortlist (12) | Loopback OmniRoute, then whichever model it is configured to use | Optional routed ranking | Operator sets `SHOPSENSE_AI_PROVIDER=omniroute`. The default model is local Ollama. | OmniRoute keeps its own request logs; a remote model adds that provider's terms. | Select another provider; manage logs in OmniRoute. |
 | Query and bounded catalog shortlist | Configured loopback Ollama | Optional local ranking or Gemini fallback | Operator explicitly enables Ollama as provider or fallback | Controlled by the local runner. The API stores no prompt transcript. | Disable Ollama in API configuration and manage any runner logs separately. |
 | Catalog artwork URL and ordinary HTTP request metadata | ShopSense frontend for synthetic seed artwork, or an asset host for a separately configured external URL | Render product artwork | Browser displays a product | Browser cache and the asset host's policy for external URLs | Synthetic seed artwork is bundled. The shopper substitutes bundled artwork for legacy Unsplash URLs on the original seed products. |
 | Request and trace IDs, route templates, and status | API process logs | Local diagnostics | API handles a request | Controlled by the operator's log sink | Rotate or delete logs at the sink. Raw queries, bodies, and credentials are excluded. |
@@ -821,3 +822,7 @@ route template, status and safe error code; v2 paths are known templates.
 The feed is synthetic and local. CommerceHub offers and StockSync snapshots are not integrated (SS-04 and later).
 PostgreSQL has no projection. Virtual store placement is unchanged and still labeled virtual. The freshness limit
 is global, not per store. Cursor pagination from the Stage A design was not adopted; v2 keeps offset paging.
+
+## Provider shortlist
+
+Validation used the whole retrieval pool even when a provider received only twelve products. Each attempt now uses one ordered candidate set for generation and validation, including fallback.

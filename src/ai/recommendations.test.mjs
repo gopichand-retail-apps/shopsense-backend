@@ -6,6 +6,8 @@ import { createCatalogRepository } from '../catalog.repository.mjs';
 import { createRecommendationService } from '../recommendation.service.mjs';
 import { createAiRecommendations } from './recommendations.mjs';
 import { readAiConfiguration } from './configuration.mjs';
+import { createOllamaProvider } from './ollama-provider.mjs';
+import { createOmniRouteProvider } from './omniroute-provider.mjs';
 import { ProviderError } from './gemini-provider.mjs';
 
 const configuration = readAiConfiguration({
@@ -233,4 +235,91 @@ test('HTTP search awaits AI and exposes capabilities without credentials', async
     body: JSON.stringify({ query: 'quiet headphones', useAi: true }),
   });
   assert.equal((await response.json()).data.assistance.status, 'assisted');
+});
+
+const candidates = Array.from({ length: 13 }, (_, i) => ({
+  id: 'item-' + (i + 1),
+  attributes: ['verified'],
+  matchTags: [],
+  priceCents: 500,
+}));
+function shortlistService(name, provider, fallbackRecommendationProvider) {
+  return createAiRecommendations({
+    configuration: {
+      ...configuration,
+      provider: name,
+      fallbackProvider: fallbackRecommendationProvider ? 'ollama' : 'none',
+    },
+    model: loadModel(),
+    provider,
+    fallbackRecommendationProvider,
+    repository: { reserveAiRequest: () => true, recordQuery: () => {} },
+    local: {
+      retrieve: () => ({
+        ranked: candidates.map((product) => ({ product })),
+        total: candidates.length,
+        intent: { filters: {} },
+      }),
+      recommend: () => ({ results: [] }),
+    },
+  });
+}
+for (const [name, create] of [
+  ['omniroute', createOmniRouteProvider],
+  ['ollama', createOllamaProvider],
+]) {
+  test(name + ' only assists on IDs actually sent', async () => {
+    const sent = [];
+    let pick = 'item-12';
+    const provider = create({
+      configuration,
+      fetchImpl: async (_url, { body }) => {
+        const text = JSON.parse(body).messages[1].content;
+        sent.push(
+          JSON.parse(text.split('\n').at(-1)).catalog.map((item) => item.id),
+        );
+        const message = { content: JSON.stringify(selection(pick)) };
+        return Response.json(
+          name === 'ollama'
+            ? { done: true, message }
+            : { choices: [{ finish_reason: 'stop', message }] },
+        );
+      },
+    });
+    const service = shortlistService(name, provider);
+    const request = () => service.recommend('synthetic', { useAi: true });
+    const allowed = await request();
+    assert.equal(allowed.assistance.status, 'assisted');
+    assert.equal(allowed.results[0].product.id, 'item-12');
+    pick = 'item-13';
+    const omitted = await request();
+    assert.deepEqual(
+      sent,
+      Array(2).fill(candidates.slice(0, 12).map((p) => p.id)),
+    );
+    assert.equal(omitted.assistance.status, 'unavailable');
+    assert.equal(omitted.assistance.reason, 'invalid_response');
+  });
+}
+test('Gemini retains the full set and Ollama fallback gets its own shortlist', async () => {
+  let pick = 'item-13';
+  const lengths = [];
+  const primary = {
+    select: ({ products }) => {
+      lengths.push(products.length);
+      return selection(pick);
+    },
+  };
+  const fallback = {
+    select: ({ products }) => {
+      lengths.push(products.length);
+      return selection('item-13');
+    },
+  };
+  const service = shortlistService('gemini', primary, fallback);
+  const call = () => service.recommend('synthetic', { useAi: true });
+  assert.equal((await call()).assistance.provider, 'gemini');
+  pick = 'unknown';
+  assert.equal((await call()).assistance.status, 'unavailable');
+  assert.deepEqual(lengths, [13, 13, 12]);
 });
